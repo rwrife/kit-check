@@ -1,0 +1,13 @@
+Plan your packing with Kit Check. Create a kit of items for a trip, start an independent checklist, and see what still needs attention.
+
+PACK, RETURN, OR LEAVE IT BEHIND
+Mark each item packed, returned, or omitted. Review packing and return progress and keep unresolved items visible as your trip changes.
+
+REUSE A KIT FOR ANOTHER TRIP
+Start a trip checklist from a kit and track that trip separately. Browse the current trip history, search by name, and filter the list to find unresolved items.
+
+EXPORT YOUR CHECKLISTS
+Copy a JSON backup or a CSV trip-history export to the clipboard when you want to save a copy. Restore a saved JSON backup through the app.
+
+CURRENT BUILD: SAVE A BACKUP BEFORE CLOSING
+This version keeps its working records in memory during the app session. Export and save a JSON backup before closing the app; restore that backup to continue later. Automatic persistent storage is not yet connected in this build.
