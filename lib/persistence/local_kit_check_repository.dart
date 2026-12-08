@@ -293,10 +293,10 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
       });
 
       for (final item in canonical.items.where((item) => item.needsAcquire)) {
-        await _database.customStatement(
+        await _database.customUpdate(
           'INSERT INTO kit_item_acquisition_flags (kit_id, item_id) '
           'VALUES (?, ?)',
-          <Variable<Object>>[
+          variables: <Variable<Object>>[
             Variable.withString(canonical.id.value),
             Variable.withString(item.id.value),
           ],
@@ -329,16 +329,16 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
             ),
           );
 
-      await _database.customStatement(
+      await _database.customUpdate(
         'DELETE FROM trip_source_kits WHERE trip_id = ?',
-        <Variable<Object>>[Variable.withString(trip.id.value)],
+        variables: <Variable<Object>>[Variable.withString(trip.id.value)],
       );
       for (var index = 0; index < trip.sourceKits.length; index += 1) {
         final sourceKit = trip.sourceKits[index];
-        await _database.customStatement(
+        await _database.customUpdate(
           'INSERT INTO trip_source_kits '
           '(trip_id, kit_id, kit_name, sort_order) VALUES (?, ?, ?, ?)',
-          <Variable<Object>>[
+          variables: <Variable<Object>>[
             Variable.withString(trip.id.value),
             Variable.withString(sourceKit.id.value),
             Variable.withString(sourceKit.name),
@@ -375,10 +375,10 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
       });
 
       for (final item in trip.items.where((item) => item.needsAcquire)) {
-        await _database.customStatement(
+        await _database.customUpdate(
           'INSERT INTO trip_item_acquisition_flags (trip_id, item_id) '
           'VALUES (?, ?)',
-          <Variable<Object>>[
+          variables: <Variable<Object>>[
             Variable.withString(trip.id.value),
             Variable.withString(item.itemId.value),
           ],
