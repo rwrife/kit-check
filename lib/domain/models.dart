@@ -116,6 +116,7 @@ class KitItemTemplate {
     this.quantity,
     this.note,
     this.categoryId,
+    this.needsAcquire = false,
     required this.sortOrder,
   }) : name = _normalizedName(name);
 
@@ -124,6 +125,7 @@ class KitItemTemplate {
   final int? quantity;
   final String? note;
   final CategoryId? categoryId;
+  final bool needsAcquire;
   final int sortOrder;
 
   static String _normalizedName(String value) {
@@ -170,6 +172,7 @@ class ChecklistItemSnapshot {
     this.quantity,
     this.note,
     this.categoryName,
+    this.needsAcquire = false,
     this.status = ChecklistStatus.pending,
     this.omissionNote,
   }) : itemName = _normalizedName(itemName);
@@ -179,6 +182,7 @@ class ChecklistItemSnapshot {
   final int? quantity;
   final String? note;
   final String? categoryName;
+  final bool needsAcquire;
   final ChecklistStatus status;
   final String? omissionNote;
 
@@ -193,6 +197,7 @@ class ChecklistItemSnapshot {
   }
 
   ChecklistItemSnapshot copyWith({
+    bool? needsAcquire,
     ChecklistStatus? status,
     String? omissionNote,
   }) {
@@ -202,6 +207,7 @@ class ChecklistItemSnapshot {
       quantity: quantity,
       note: note,
       categoryName: categoryName,
+      needsAcquire: needsAcquire ?? this.needsAcquire,
       status: status ?? this.status,
       omissionNote: omissionNote,
     );
@@ -306,6 +312,7 @@ class TripChecklistSnapshot {
             itemName: item.name,
             quantity: item.quantity,
             note: item.note,
+            needsAcquire: item.needsAcquire,
             categoryName: item.categoryId == null
                 ? null
                 : categoriesById[item.categoryId!]?.name,

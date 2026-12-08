@@ -63,6 +63,7 @@ void main() {
                 quantity: 3,
                 note: 'Wool pairs',
                 categoryId: category,
+                needsAcquire: true,
                 sortOrder: 0,
               ),
             ],
@@ -86,11 +87,13 @@ void main() {
 
         final archived = all.firstWhere((kit) => kit.id == created.id);
         expect(archived.isArchived, isTrue);
+        expect(archived.items.single.needsAcquire, isTrue);
 
         final visible = await repository.loadKits(includeArchived: false);
         expect(visible, hasLength(1));
         expect(visible.single.id, duplicated.id);
         expect(visible.single.items.single.categoryId, isNotNull);
+        expect(visible.single.items.single.needsAcquire, isTrue);
 
         await repository.deleteKit(created.id);
 
@@ -283,6 +286,7 @@ void main() {
           model.KitItemTemplate(
             id: model.ItemId('item-socks'),
             name: 'Socks',
+            needsAcquire: true,
             sortOrder: 1,
           ),
         ],
@@ -293,6 +297,12 @@ void main() {
         kitId: kit.id,
         tripName: 'Road trip',
         startedOn: DateTime.utc(2026, 9, 6),
+      );
+      expect(
+        trip.items
+            .singleWhere((item) => item.itemId.value == 'item-socks')
+            .needsAcquire,
+        isTrue,
       );
 
       final progressed = trip
@@ -318,6 +328,12 @@ void main() {
       };
       expect(statusByItem['item-passport'], model.ChecklistStatus.returned);
       expect(statusByItem['item-socks'], model.ChecklistStatus.omitted);
+      expect(
+        reloaded.items
+            .singleWhere((item) => item.itemId.value == 'item-socks')
+            .needsAcquire,
+        isTrue,
+      );
       expect(
         reloaded.unresolvedItems.map((item) => item.itemId.value),
         <String>['item-socks'],
