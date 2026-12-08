@@ -432,7 +432,7 @@ class TripChecklistSnapshot {
     return TripChecklistSnapshot(
       id: id,
       kitId: kitId,
-      kitName: '${kitName}, ${kit.name}',
+      kitName: '$kitName, ${kit.name}',
       sourceKits: <TripSourceKit>[
         ...sourceKits,
         TripSourceKit(id: kit.id, name: kit.name),
