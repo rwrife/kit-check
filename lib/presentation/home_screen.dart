@@ -910,24 +910,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: const Text('Start trip'),
         ),
         const SizedBox(height: 24),
-        Text('Your trips', style: Theme.of(context).textTheme.titleLarge),
-        if (_allTrips.isEmpty) const Text('No trips yet.'),
-        for (final trip in _allTrips) _buildTripCard(trip),
-        const SizedBox(height: 24),
         _buildHistorySection(context),
       ],
-    );
-  }
-
-  Widget _buildTripCard(TripChecklistSnapshot trip) {
-    return Card(
-      key: ValueKey<String>('trip-card-${trip.id.value}'),
-      child: ListTile(
-        title: Text(trip.tripName),
-        subtitle: Text('${trip.kitName} · ${trip.items.length} item(s)'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => _openTrip(trip),
-      ),
     );
   }
 
