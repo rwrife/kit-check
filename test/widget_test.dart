@@ -59,48 +59,60 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
 
     final semantics = tester.ensureSemantics();
+    final repository = InMemoryKitCheckRepository();
 
     try {
       await tester.pumpWidget(
         KitCheckApp(
           configuration: const AppConfiguration.localOnly(),
-          repository: InMemoryKitCheckRepository(),
+          repository: repository,
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.bySemanticsLabel('Add item to current kit'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('Create kit from draft items'),
-        findsOneWidget,
-      );
-
+      await tester.tap(find.byKey(const ValueKey('nav-kits')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('new-kit-button')));
+      await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const ValueKey('kit-name-field')),
+        find.byKey(const ValueKey('kit-editor-name-field')),
         'Weekend Kit',
       );
 
       await tester.enterText(
-        find.byKey(const ValueKey('item-name-field')),
+        find.byKey(const ValueKey('new-kit-item-field')),
         'Passport',
       );
-      await tester.tap(find.byKey(const ValueKey('add-item-button')));
+      await tester.tap(find.byKey(const ValueKey('add-kit-item-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('kit-item-acquire-0')));
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.byKey(const ValueKey('item-name-field')),
+        find.byKey(const ValueKey('new-kit-item-field')),
         'Socks',
       );
-      await tester.tap(find.byKey(const ValueKey('add-item-button')));
+      await tester.tap(find.byKey(const ValueKey('add-kit-item-button')));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('create-kit-button')),
+      await tester.tap(find.byKey(const ValueKey('save-kit-button')));
+      await tester.pumpAndSettle();
+
+      final kit = (await repository.loadKits()).single;
+      expect(find.text('Weekend Kit'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('nav-home')));
+      await tester.pumpAndSettle();
+      final acquisitionKey = ValueKey(
+        'acquisition-${kit.id.value}-${kit.items.first.id.value}',
       );
-      await tester.tap(find.byKey(const ValueKey('create-kit-button')));
+      expect(find.byKey(acquisitionKey), findsOneWidget);
+      await tester.tap(find.byKey(acquisitionKey));
       await tester.pumpAndSettle();
+      expect(find.byKey(acquisitionKey), findsNothing);
 
-      expect(find.text('Kit ready: Weekend Kit'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('nav-trips')));
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.byKey(const ValueKey('trip-name-field')));
       await tester.enterText(
@@ -108,24 +120,31 @@ void main() {
         'Seattle Weekend',
       );
       await tester.pump();
+      await tester.tap(
+        find.byKey(ValueKey('select-trip-kit-${kit.id.value}')),
+      );
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('start-trip-button')),
       );
       await tester.tap(find.byKey(const ValueKey('start-trip-button')));
       await tester.pumpAndSettle();
 
+      final trip = (await repository.loadTrips()).single;
+      final passportId = trip.items.first.itemId.value;
+      final socksId = trip.items.last.itemId.value;
       expect(find.text('Trip: Seattle Weekend'), findsOneWidget);
       expect(find.text('Status: Pending'), findsNWidgets(2));
 
-      await tester.ensureVisible(find.byKey(const ValueKey('pack-item-1')));
-      await tester.tap(find.byKey(const ValueKey('pack-item-1')));
+      await tester.ensureVisible(find.byKey(ValueKey('pack-$passportId')));
+      await tester.tap(find.byKey(ValueKey('pack-$passportId')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('return-item-1')));
-      await tester.tap(find.byKey(const ValueKey('return-item-1')));
+      await tester.ensureVisible(find.byKey(ValueKey('return-$passportId')));
+      await tester.tap(find.byKey(ValueKey('return-$passportId')));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.byKey(const ValueKey('omit-item-2')));
-      await tester.tap(find.byKey(const ValueKey('omit-item-2')));
+      await tester.ensureVisible(find.byKey(ValueKey('omit-$socksId')));
+      await tester.tap(find.byKey(ValueKey('omit-$socksId')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('omission-note-field')),
@@ -137,11 +156,11 @@ void main() {
       expect(find.text('Unresolved items (1)'), findsOneWidget);
       expect(find.text('Socks — Omitted'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const ValueKey('pack-item-2')));
-      await tester.tap(find.byKey(const ValueKey('pack-item-2')));
+      await tester.ensureVisible(find.byKey(ValueKey('pack-$socksId')));
+      await tester.tap(find.byKey(ValueKey('pack-$socksId')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('return-item-2')));
-      await tester.tap(find.byKey(const ValueKey('return-item-2')));
+      await tester.ensureVisible(find.byKey(ValueKey('return-$socksId')));
+      await tester.tap(find.byKey(ValueKey('return-$socksId')));
       await tester.pumpAndSettle();
 
       expect(find.text('Return progress: 2 / 2 returned'), findsOneWidget);

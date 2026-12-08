@@ -1,4 +1,3 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit_check/app/app_configuration.dart';
@@ -6,6 +5,7 @@ import 'package:kit_check/backup/backup_document.dart';
 import 'package:kit_check/domain/models.dart';
 import 'package:kit_check/persistence/kit_check_repository.dart';
 import 'package:kit_check/presentation/kit_check_app.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   String? lastClipboardText;
@@ -66,7 +66,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('advanced-screen-button')));
+    await tester.tap(find.byKey(const ValueKey('nav-advanced')));
     await tester.pumpAndSettle();
   }
 
