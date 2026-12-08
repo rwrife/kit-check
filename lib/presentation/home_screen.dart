@@ -952,11 +952,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (trip == null) {
       return const Center(child: Text('Trip not found.'));
     }
+    final currentTrip = trip;
     final availableKits = _allKits
         .where(
           (kit) =>
               !kit.isArchived &&
-              !trip.sourceKits.any((source) => source.id == kit.id),
+              !currentTrip.sourceKits.any((source) => source.id == kit.id),
         )
         .toList(growable: false);
     return ListView(
