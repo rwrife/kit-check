@@ -132,6 +132,7 @@ class InMemoryKitCheckRepository implements KitCheckRepository {
             name: item.name,
             quantity: item.quantity,
             note: item.note,
+            needsAcquire: item.needsAcquire,
             categoryId: item.categoryId == null
                 ? null
                 : categoryMap[item.categoryId!],
@@ -323,6 +324,7 @@ class InMemoryKitCheckRepository implements KitCheckRepository {
           name: item.name,
           quantity: item.quantity,
           note: item.note,
+          needsAcquire: item.needsAcquire,
           categoryId: categoryId != null && categoryIds.contains(categoryId)
               ? categoryId
               : null,

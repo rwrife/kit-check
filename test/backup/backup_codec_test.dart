@@ -19,6 +19,7 @@ void main() {
           quantity: 3,
           note: 'Wool pairs',
           categoryId: CategoryId('cat-1'),
+          needsAcquire: true,
           sortOrder: 0,
         ),
       ],
@@ -40,6 +41,7 @@ void main() {
           quantity: 3,
           note: 'Wool pairs',
           categoryName: 'Clothes',
+          needsAcquire: true,
           status: ChecklistStatus.omitted,
           omissionNote: 'Laundry not finished',
         ),
@@ -75,6 +77,7 @@ void main() {
       expect(kit.items.single.quantity, 3);
       expect(kit.items.single.note, 'Wool pairs');
       expect(kit.items.single.categoryId?.value, 'cat-1');
+      expect(kit.items.single.needsAcquire, isTrue);
 
       final trip = restored.trips.single;
       expect(trip.tripName, 'Seattle Weekend');
@@ -82,6 +85,30 @@ void main() {
       expect(trip.startedOn, DateTime.utc(2026, 1, 1));
       expect(trip.items.single.status, ChecklistStatus.omitted);
       expect(trip.items.single.omissionNote, 'Laundry not finished');
+      expect(trip.items.single.needsAcquire, isTrue);
+    });
+
+    test('older backups default missing acquisition flags to false', () {
+      final payload = jsonDecode(
+        BackupCodec.encode(
+          BackupDocument(kits: [buildKit()], trips: [buildTrip()]),
+        ),
+      ) as Map<String, Object?>;
+      final kit =
+          (payload['kits'] as List<Object?>).single as Map<String, Object?>;
+      final kitItem =
+          (kit['items'] as List<Object?>).single as Map<String, Object?>;
+      kitItem.remove('needsAcquire');
+      final trip =
+          (payload['trips'] as List<Object?>).single as Map<String, Object?>;
+      final tripItem =
+          (trip['items'] as List<Object?>).single as Map<String, Object?>;
+      tripItem.remove('needsAcquire');
+
+      final decoded = BackupCodec.decode(jsonEncode(payload));
+
+      expect(decoded.kits.single.items.single.needsAcquire, isFalse);
+      expect(decoded.trips.single.items.single.needsAcquire, isFalse);
     });
 
     test('rejects malformed JSON', () {

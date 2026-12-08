@@ -6,7 +6,8 @@ import 'package:kit_check/domain/models.dart';
 ///
 /// Version history:
 /// - 1: initial format (kits with categories/items, trips with checklist
-///   snapshot items). Timestamps are epoch milliseconds in UTC.
+///   snapshot items). Timestamps are epoch milliseconds in UTC. The optional
+///   `needsAcquire` item field defaults to false for older backups.
 const int backupSchemaVersion = 1;
 
 /// The only accepted value for the `app` field of a backup document.
@@ -61,6 +62,7 @@ class BackupDocument {
 ///       "items": [
 ///         {
 ///           "id": "item-1", "name": "Socks", "quantity": 3, "note": null,
+///           "needsAcquire": false,
 ///           "categoryId": "cat-1", "sortOrder": 0
 ///         }
 ///       ]
@@ -77,7 +79,8 @@ class BackupDocument {
 ///       "items": [
 ///         {
 ///           "itemId": "item-1", "itemName": "Socks", "quantity": 3,
-///           "note": null, "categoryName": "Clothes", "status": "omitted",
+///           "note": null, "categoryName": "Clothes", "needsAcquire": false,
+///           "status": "omitted",
 ///           "omissionNote": "Laundry not finished"
 ///         }
 ///       ]
@@ -201,6 +204,7 @@ class BackupCodec {
               'name': item.name,
               'quantity': item.quantity,
               'note': item.note,
+              'needsAcquire': item.needsAcquire,
               'categoryId': item.categoryId?.value,
               'sortOrder': item.sortOrder,
             },
@@ -225,6 +229,7 @@ class BackupCodec {
               'quantity': item.quantity,
               'note': item.note,
               'categoryName': item.categoryName,
+              'needsAcquire': item.needsAcquire,
               'status': _encodeStatus(item.status),
               'omissionNote': item.omissionNote,
             },
@@ -315,6 +320,9 @@ class BackupCodec {
             itemPath,
           ),
           note: _requireNullableString(item['note'], 'note', itemPath),
+          needsAcquire: item['needsAcquire'] == null
+              ? false
+              : _requireBool(item['needsAcquire'], 'needsAcquire', itemPath),
           categoryId: categoryId == null ? null : CategoryId(categoryId),
           sortOrder: _requireNonNegativeInt(
             item['sortOrder'],
@@ -394,6 +402,9 @@ class BackupCodec {
             itemPath,
           ),
           note: _requireNullableString(item['note'], 'note', itemPath),
+          needsAcquire: item['needsAcquire'] == null
+              ? false
+              : _requireBool(item['needsAcquire'], 'needsAcquire', itemPath),
           categoryName: _requireNullableString(
             item['categoryName'],
             'categoryName',
