@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:kit_check/domain/models.dart';
 import 'package:kit_check/persistence/kit_check_repository.dart';
 import 'package:material_ui/material_ui.dart';

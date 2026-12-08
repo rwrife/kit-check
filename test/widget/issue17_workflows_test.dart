@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit_check/app/app_configuration.dart';
 import 'package:kit_check/domain/models.dart';
