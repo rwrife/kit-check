@@ -120,9 +120,7 @@ void main() {
         'Seattle Weekend',
       );
       await tester.pump();
-      await tester.tap(
-        find.byKey(ValueKey('select-trip-kit-${kit.id.value}')),
-      );
+      await tester.tap(find.byKey(ValueKey('select-trip-kit-${kit.id.value}')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('start-trip-button')),

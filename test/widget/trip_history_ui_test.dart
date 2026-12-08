@@ -120,10 +120,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2 of 3 trip(s) match'), findsOneWidget);
-    expect(
-      find.byKey(ValueKey('history-trip-${boat.id.value}')),
-      findsNothing,
-    );
+    expect(find.byKey(ValueKey('history-trip-${boat.id.value}')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('history-clear-filters')));
     await tester.pumpAndSettle();
@@ -154,7 +151,10 @@ void main() {
       find.byKey(ValueKey('history-trip-${weekend.id.value}')),
       findsNothing,
     );
-    expect(find.byKey(ValueKey('history-trip-${boat.id.value}')), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('history-trip-${boat.id.value}')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('date range filter matches inclusively by started date', (
@@ -305,9 +305,6 @@ void main() {
     final repository = InMemoryKitCheckRepository();
     await pumpApp(tester, repository);
 
-    expect(
-      find.text('No trips yet.'),
-      findsOneWidget,
-    );
+    expect(find.text('No trips yet.'), findsOneWidget);
   });
 }

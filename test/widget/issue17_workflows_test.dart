@@ -74,7 +74,10 @@ void main() {
     await tester.tap(find.byKey(acquisitionKey));
     await tester.pumpAndSettle();
     expect(find.byKey(acquisitionKey), findsNothing);
-    expect((await repository.loadKits()).single.items.single.needsAcquire, isFalse);
+    expect(
+      (await repository.loadKits()).single.items.single.needsAcquire,
+      isFalse,
+    );
   });
 
   testWidgets('trip manager creates multi-kit trips and adds another kit', (
@@ -117,22 +120,21 @@ void main() {
 
     var trip = (await repository.loadTrips()).single;
     expect(trip.sourceKits, hasLength(2));
-    expect(
-      trip.items.map((item) => item.itemName).toList(),
-      <String>['Item 1', 'Item 2'],
-    );
+    expect(trip.items.map((item) => item.itemName).toList(), <String>[
+      'Item 1',
+      'Item 2',
+    ]);
 
-    await tester.tap(
-      find.byKey(ValueKey('add-trip-kit-${kits[2].id.value}')),
-    );
+    await tester.tap(find.byKey(ValueKey('add-trip-kit-${kits[2].id.value}')));
     await tester.tap(find.byKey(const ValueKey('add-kits-to-trip-button')));
     await tester.pumpAndSettle();
 
     trip = (await repository.loadTrips()).single;
     expect(trip.sourceKits, hasLength(3));
-    expect(
-      trip.items.map((item) => item.itemName).toList(),
-      <String>['Item 1', 'Item 2', 'Item 3'],
-    );
+    expect(trip.items.map((item) => item.itemName).toList(), <String>[
+      'Item 1',
+      'Item 2',
+      'Item 3',
+    ]);
   });
 }
