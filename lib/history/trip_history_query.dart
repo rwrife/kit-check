@@ -25,7 +25,7 @@ class TripHistoryQuery {
   /// terms must appear somewhere in the trip.
   final String searchText;
 
-  /// When set, only trips sourced from this kit are returned.
+  /// When set, only trips that include this source kit are returned.
   final KitId? kitId;
 
   /// Inclusive lower bound on [TripChecklistSnapshot.startedOn] (UTC).
@@ -49,7 +49,7 @@ class TripHistoryQuery {
   }
 
   bool matches(TripChecklistSnapshot trip) {
-    if (kitId != null && trip.kitId != kitId) {
+    if (kitId != null && !trip.sourceKits.any((kit) => kit.id == kitId)) {
       return false;
     }
 

@@ -22,6 +22,13 @@ abstract interface class KitCheckRepository {
     DateTime? startedOn,
   });
 
+  Future<TripChecklistSnapshot> createTripFromKits({
+    required List<KitId> kitIds,
+    required String tripName,
+    String? tripNote,
+    DateTime? startedOn,
+  });
+
   Future<void> saveTrip(TripChecklistSnapshot trip);
 
   Future<TripChecklistSnapshot?> loadTrip(TripId id);
@@ -70,14 +77,47 @@ class InMemoryKitCheckRepository implements KitCheckRepository {
     String? tripNote,
     DateTime? startedOn,
   }) async {
-    final kit = _kitsById[kitId];
-    if (kit == null) {
-      throw StateError('Kit not found: ${kitId.value}');
+    return createTripFromKits(
+      kitIds: <KitId>[kitId],
+      tripName: tripName,
+      tripNote: tripNote,
+      startedOn: startedOn,
+    );
+  }
+
+  @override
+  Future<TripChecklistSnapshot> createTripFromKits({
+    required List<KitId> kitIds,
+    required String tripName,
+    String? tripNote,
+    DateTime? startedOn,
+  }) async {
+    if (kitIds.isEmpty) {
+      throw ArgumentError.value(
+        kitIds,
+        'kitIds',
+        'At least one kit is required',
+      );
+    }
+    if (kitIds.toSet().length != kitIds.length) {
+      throw ArgumentError.value(
+        kitIds,
+        'kitIds',
+        'Duplicate kits are not allowed',
+      );
+    }
+    final kits = <KitTemplate>[];
+    for (final id in kitIds) {
+      final kit = _kitsById[id];
+      if (kit == null) {
+        throw StateError('Kit not found: ${id.value}');
+      }
+      kits.add(kit);
     }
 
-    final trip = TripChecklistSnapshot.fromKitTemplate(
+    final trip = TripChecklistSnapshot.fromKitTemplates(
       id: TripId(_idFactory('trip')),
-      kit: kit,
+      kits: kits,
       tripName: tripName,
       tripNote: tripNote,
       startedOn: startedOn ?? DateTime.now(),

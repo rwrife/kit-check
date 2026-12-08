@@ -73,6 +73,7 @@ class BackupDocument {
 ///       "id": "trip-1",
 ///       "kitId": "kit-1",
 ///       "kitName": "Weekend Kit",
+///       "sourceKits": [ { "id": "kit-1", "name": "Weekend Kit" } ],
 ///       "tripName": "Seattle Weekend",
 ///       "tripNote": null,
 ///       "startedOnMs": 1767225600000,
@@ -218,6 +219,9 @@ class BackupCodec {
       'id': trip.id.value,
       'kitId': trip.kitId.value,
       'kitName': trip.kitName,
+      'sourceKits': trip.sourceKits
+          .map((kit) => <String, Object?>{'id': kit.id.value, 'name': kit.name})
+          .toList(growable: false),
       'tripName': trip.tripName,
       'tripNote': trip.tripNote,
       'startedOnMs': trip.startedOn.toUtc().millisecondsSinceEpoch,
@@ -419,18 +423,24 @@ class BackupCodec {
     }
 
     final startedOnMs = _requireInt(map['startedOnMs'], 'startedOnMs', path);
+    final kitId = KitId(
+      _requireString(map['kitId'], 'kitId', path, allowEmpty: false),
+    );
+    final kitName = _requireString(
+      map['kitName'],
+      'kitName',
+      path,
+      allowEmpty: false,
+    );
+    final sourceKits = map['sourceKits'] == null
+        ? <TripSourceKit>[TripSourceKit(id: kitId, name: kitName)]
+        : _readTripSourceKits(map['sourceKits'], path);
 
     return TripChecklistSnapshot(
       id: TripId(_requireString(map['id'], 'id', path, allowEmpty: false)),
-      kitId: KitId(
-        _requireString(map['kitId'], 'kitId', path, allowEmpty: false),
-      ),
-      kitName: _requireString(
-        map['kitName'],
-        'kitName',
-        path,
-        allowEmpty: false,
-      ),
+      kitId: kitId,
+      kitName: kitName,
+      sourceKits: sourceKits,
       tripName: _requireString(
         map['tripName'],
         'tripName',
@@ -441,6 +451,39 @@ class BackupCodec {
       startedOn: DateTime.fromMillisecondsSinceEpoch(startedOnMs, isUtc: true),
       items: items,
     );
+  }
+
+  static List<TripSourceKit> _readTripSourceKits(Object? raw, String path) {
+    final sourceKits = <TripSourceKit>[];
+    final ids = <String>{};
+    final values = _requireList(raw, '$path.sourceKits');
+    if (values.isEmpty) {
+      throw BackupValidationException(
+        '$path.sourceKits: at least one kit is required',
+      );
+    }
+    for (var index = 0; index < values.length; index += 1) {
+      final itemPath = '$path.sourceKits[$index]';
+      final kit = _requireMap(values[index], itemPath);
+      final id = _requireString(kit['id'], 'id', itemPath, allowEmpty: false);
+      if (!ids.add(id)) {
+        throw BackupValidationException(
+          '$itemPath: duplicate source kit id $id',
+        );
+      }
+      sourceKits.add(
+        TripSourceKit(
+          id: KitId(id),
+          name: _requireString(
+            kit['name'],
+            'name',
+            itemPath,
+            allowEmpty: false,
+          ),
+        ),
+      );
+    }
+    return sourceKits;
   }
 
   static String _encodeStatus(ChecklistStatus status) {
