@@ -122,12 +122,13 @@ class LocalDatabase extends _$LocalDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
       await m.createAll();
+      await _createAcquisitionFlagTables();
     },
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
@@ -137,6 +138,9 @@ class LocalDatabase extends _$LocalDatabase {
         await m.createTable(trips);
         await m.createTable(tripChecklistItems);
       }
+      if (from < 4) {
+        await _createAcquisitionFlagTables();
+      }
     },
     beforeOpen: (OpeningDetails details) async {
       await customStatement('PRAGMA foreign_keys = ON;');
@@ -144,6 +148,25 @@ class LocalDatabase extends _$LocalDatabase {
         await customStatement(
           'UPDATE kits SET is_archived = 0 WHERE is_archived IS NULL;',
         );
+
+        Future<void> _createAcquisitionFlagTables() async {
+          await customStatement('''
+            CREATE TABLE kit_item_acquisition_flags (
+              kit_id TEXT NOT NULL REFERENCES kits(id) ON DELETE CASCADE,
+              item_id TEXT NOT NULL REFERENCES kit_items(id) ON DELETE CASCADE,
+              PRIMARY KEY (kit_id, item_id)
+            );
+          ''');
+          await customStatement('''
+            CREATE TABLE trip_item_acquisition_flags (
+              trip_id TEXT NOT NULL,
+              item_id TEXT NOT NULL,
+              PRIMARY KEY (trip_id, item_id),
+              FOREIGN KEY (trip_id, item_id)
+                REFERENCES trip_checklist_items(trip_id, item_id) ON DELETE CASCADE
+            );
+          ''');
+        }
       }
     },
   );
