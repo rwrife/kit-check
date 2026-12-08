@@ -88,6 +88,36 @@ void main() {
       expect(trip.items.single.needsAcquire, isTrue);
     });
 
+    test('round-trips multiple source kits', () {
+      final trip = TripChecklistSnapshot(
+        id: TripId('trip-multi'),
+        kitId: KitId('kit-1'),
+        kitName: 'Weekend Kit, Camera Kit',
+        sourceKits: <TripSourceKit>[
+          TripSourceKit(id: KitId('kit-1'), name: 'Weekend Kit'),
+          TripSourceKit(id: KitId('kit-2'), name: 'Camera Kit'),
+        ],
+        tripName: 'Seattle Weekend',
+        startedOn: DateTime.utc(2026, 1, 1),
+        items: <ChecklistItemSnapshot>[],
+      );
+
+      final restored = BackupCodec.decode(
+        BackupCodec.encode(
+          BackupDocument(
+            kits: <KitTemplate>[],
+            trips: <TripChecklistSnapshot>[trip],
+          ),
+        ),
+      );
+
+      expect(
+        restored.trips.single.sourceKits.map((kit) => kit.id.value),
+        <String>['kit-1', 'kit-2'],
+      );
+      expect(restored.trips.single.kitName, 'Weekend Kit, Camera Kit');
+    });
+
     test('older backups default missing acquisition flags to false', () {
       final payload = jsonDecode(
         BackupCodec.encode(
@@ -104,11 +134,13 @@ void main() {
       final tripItem =
           (trip['items'] as List<Object?>).single as Map<String, Object?>;
       tripItem.remove('needsAcquire');
+      trip.remove('sourceKits');
 
       final decoded = BackupCodec.decode(jsonEncode(payload));
 
       expect(decoded.kits.single.items.single.needsAcquire, isFalse);
       expect(decoded.trips.single.items.single.needsAcquire, isFalse);
+      expect(decoded.trips.single.sourceKits.single.id.value, 'kit-1');
     });
 
     test('rejects malformed JSON', () {

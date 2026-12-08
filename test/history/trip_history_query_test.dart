@@ -9,12 +9,14 @@ TripChecklistSnapshot _trip({
   required String kitName,
   required DateTime startedOn,
   String? tripNote,
+  List<TripSourceKit>? sourceKits,
   List<ChecklistItemSnapshot> items = const <ChecklistItemSnapshot>[],
 }) {
   return TripChecklistSnapshot(
     id: TripId(id),
     kitId: kitId,
     kitName: kitName,
+    sourceKits: sourceKits,
     tripName: tripName,
     tripNote: tripNote,
     startedOn: startedOn,
@@ -129,6 +131,22 @@ void main() {
         'trip-3',
         'trip-1',
       ]);
+    });
+
+    test('filters trips by a secondary source kit', () {
+      final multiKitTrip = _trip(
+        id: 'trip-multi',
+        tripName: 'Camping weekend',
+        kitId: kitA,
+        kitName: 'Carry-On, Camping Kit',
+        sourceKits: <TripSourceKit>[
+          TripSourceKit(id: kitA, name: 'Carry-On'),
+          TripSourceKit(id: kitB, name: 'Camping Kit'),
+        ],
+        startedOn: DateTime.utc(2026, 4, 1),
+      );
+
+      expect(TripHistoryQuery(kitId: kitB).matches(multiKitTrip), isTrue);
     });
 
     test('filters by inclusive date range', () {

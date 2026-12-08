@@ -34,6 +34,7 @@ void main() {
         KitItemTemplate(
           id: ItemId('item-passport'),
           name: 'Passport',
+          needsAcquire: true,
           sortOrder: 0,
         ),
       ],
@@ -53,6 +54,74 @@ void main() {
       'item-shirt',
       'item-passport',
     ]);
+  });
+
+  test(
+    'multi-kit snapshots preserve source kits and disambiguate item ids',
+    () {
+      final secondKit = KitTemplate(
+        id: KitId('kit-camping'),
+        name: 'Camping Kit',
+        items: <KitItemTemplate>[
+          KitItemTemplate(
+            id: ItemId('item-passport'),
+            name: 'Water filter',
+            sortOrder: 0,
+          ),
+        ],
+      );
+
+      final snapshot = TripChecklistSnapshot.fromKitTemplates(
+        id: TripId('trip-multi'),
+        kits: <KitTemplate>[makeKit(), secondKit],
+        tripName: 'Camping weekend',
+        startedOn: DateTime.utc(2026, 9, 5),
+      );
+
+      expect(snapshot.kitName, 'Weekend Kit, Camping Kit');
+      expect(snapshot.sourceKits.map((kit) => kit.id.value), <String>[
+        'kit-weekend',
+        'kit-camping',
+      ]);
+      expect(
+        snapshot.items.map((item) => item.itemId.value).toSet(),
+        hasLength(snapshot.items.length),
+      );
+      expect(
+        snapshot.items
+            .firstWhere((item) => item.itemName == 'Passport')
+            .needsAcquire,
+        isTrue,
+      );
+    },
+  );
+
+  test('adding a kit to a trip appends an isolated source snapshot once', () {
+    final original = TripChecklistSnapshot.fromKitTemplate(
+      id: TripId('trip-add-kit'),
+      kit: makeKit(),
+      tripName: 'Road trip',
+      startedOn: DateTime.utc(2026, 9, 6),
+    );
+    final extraKit = KitTemplate(
+      id: KitId('kit-extra'),
+      name: 'Camera Kit',
+      items: <KitItemTemplate>[
+        KitItemTemplate(
+          id: ItemId('item-passport'),
+          name: 'Camera',
+          sortOrder: 0,
+        ),
+      ],
+    );
+
+    final updated = original.addKit(extraKit);
+
+    expect(updated.sourceKits, hasLength(2));
+    expect(updated.items, hasLength(original.items.length + 1));
+    expect(updated.items.last.itemId.value, '9:kit-extra:item-passport');
+    expect(updated.addKit(extraKit), same(updated));
+    expect(original.sourceKits, hasLength(1));
   });
 
   test('snapshot remains independent from later template edits', () {
