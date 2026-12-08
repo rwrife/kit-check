@@ -67,12 +67,16 @@ void main() {
     final tripAcquisitionTableInfo = await database
         .customSelect('PRAGMA table_info(trip_item_acquisition_flags);')
         .get();
+    final tripSourceKitsTableInfo = await database
+        .customSelect('PRAGMA table_info(trip_source_kits);')
+        .get();
 
     expect(hasArchiveColumn, isTrue);
     expect(tripsTableInfo, isNotEmpty);
     expect(tripChecklistTableInfo, isNotEmpty);
     expect(kitAcquisitionTableInfo, isNotEmpty);
     expect(tripAcquisitionTableInfo, isNotEmpty);
+    expect(tripSourceKitsTableInfo, isNotEmpty);
 
     final kits = await database.select(database.kits).get();
     expect(kits, hasLength(1));

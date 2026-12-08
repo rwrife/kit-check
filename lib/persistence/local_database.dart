@@ -129,6 +129,7 @@ class LocalDatabase extends _$LocalDatabase {
     onCreate: (Migrator m) async {
       await m.createAll();
       await _createAcquisitionFlagTables();
+      await _createTripSourceKitsTable();
     },
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
@@ -140,6 +141,11 @@ class LocalDatabase extends _$LocalDatabase {
       }
       if (from < 4) {
         await _createAcquisitionFlagTables();
+        await _createTripSourceKitsTable();
+        await customStatement('''
+          INSERT INTO trip_source_kits (trip_id, kit_id, kit_name, sort_order)
+          SELECT id, source_kit_id, source_kit_name, 0 FROM trips;
+        ''');
       }
     },
     beforeOpen: (OpeningDetails details) async {
@@ -164,6 +170,19 @@ class LocalDatabase extends _$LocalDatabase {
               PRIMARY KEY (trip_id, item_id),
               FOREIGN KEY (trip_id, item_id)
                 REFERENCES trip_checklist_items(trip_id, item_id) ON DELETE CASCADE
+            );
+          ''');
+        }
+
+        Future<void> _createTripSourceKitsTable() async {
+          await customStatement('''
+            CREATE TABLE trip_source_kits (
+              trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+              kit_id TEXT NOT NULL,
+              kit_name TEXT NOT NULL,
+              sort_order INTEGER NOT NULL,
+              PRIMARY KEY (trip_id, kit_id),
+              UNIQUE (trip_id, sort_order)
             );
           ''');
         }
