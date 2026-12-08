@@ -114,6 +114,7 @@ void main() {
     await tester.tap(
       find.byKey(ValueKey('select-trip-kit-${kits[1].id.value}')),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('start-trip-button')));
     await tester.pumpAndSettle();
 
@@ -125,6 +126,7 @@ void main() {
     ]);
 
     await tester.tap(find.byKey(ValueKey('add-trip-kit-${kits[2].id.value}')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('add-kits-to-trip-button')));
     await tester.pumpAndSettle();
 
