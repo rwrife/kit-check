@@ -37,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   KitTemplate? _kit;
   TripChecklistSnapshot? _trip;
   bool _isBusy = false;
+  bool _showAdvanced = false;
   String? _errorMessage;
 
   List<KitTemplate> _allKits = const <KitTemplate>[];
@@ -578,68 +579,110 @@ class _HomeScreenState extends State<HomeScreen> {
     final trip = _trip;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Kit Check')),
+      appBar: AppBar(
+        title: Text(_showAdvanced ? 'Advanced' : 'Kit Check'),
+        leading: _showAdvanced
+            ? IconButton(
+                tooltip: 'Back to home',
+                onPressed: () => setState(() => _showAdvanced = false),
+                icon: const Icon(Icons.arrow_back),
+              )
+            : null,
+        actions: _showAdvanced
+            ? null
+            : <Widget>[
+                TextButton.icon(
+                  key: const ValueKey('advanced-screen-button'),
+                  onPressed: () => setState(() => _showAdvanced = true),
+                  icon: const Icon(Icons.tune),
+                  label: const Text('Advanced'),
+                ),
+              ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(24),
-        children: <Widget>[
-          Semantics(
-            label: 'Local first application summary',
-            child: Text(
-              'Prepare reusable trip kits and independent trip checklists.',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Local-only mode: '
-            '${widget.configuration.dataMode == DataMode.localOnly ? 'enabled' : 'disabled'}',
-          ),
-          Text(
-            'Network requests allowed: '
-            '${widget.configuration.allowNetworkRequests}',
-          ),
-          Text('Account required: ${widget.configuration.requiresAccount}'),
-          const SizedBox(height: 16),
-          const Text(
-            'No cloud account is required. All MVP data stays on-device unless '
-            'the user explicitly exports it.',
-          ),
-          if (_errorMessage != null) ...<Widget>[
-            const SizedBox(height: 16),
-            Semantics(
-              label: 'Workflow error',
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
+        children: _showAdvanced
+            ? <Widget>[
+                Text(
+                  'Local-only mode: '
+                  '${widget.configuration.dataMode == DataMode.localOnly ? 'enabled' : 'disabled'}',
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    _errorMessage!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onErrorContainer,
+                Text(
+                  'Network requests allowed: '
+                  '${widget.configuration.allowNetworkRequests}',
+                ),
+                Text('Account required: ${widget.configuration.requiresAccount}'),
+                if (_errorMessage != null) ...<Widget>[
+                  const SizedBox(height: 16),
+                  Semantics(
+                    label: 'Workflow error',
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          _errorMessage!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
+                ],
+                const SizedBox(height: 16),
+                const Text(
+                  'No cloud account is required. All MVP data stays on-device '
+                  'unless the user explicitly exports it.',
                 ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 24),
-          _buildKitComposer(context),
-          if (_kit != null && trip == null) ...<Widget>[
-            const SizedBox(height: 20),
-            _buildTripStarter(),
-          ],
-          if (trip != null) ...<Widget>[
-            const SizedBox(height: 24),
-            _buildTripChecklist(context, trip),
-          ],
-          const SizedBox(height: 24),
-          _buildDataSection(context),
-          const SizedBox(height: 24),
-          _buildHistorySection(context),
-        ],
+                const SizedBox(height: 24),
+                _buildDataSection(context),
+              ]
+            : <Widget>[
+                Semantics(
+                  label: 'Local first application summary',
+                  child: Text(
+                    'Prepare reusable trip kits and independent trip checklists.',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                if (_errorMessage != null) ...<Widget>[
+                  const SizedBox(height: 16),
+                  Semantics(
+                    label: 'Workflow error',
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          _errorMessage!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                _buildKitComposer(context),
+                if (_kit != null && trip == null) ...<Widget>[
+                  const SizedBox(height: 20),
+                  _buildTripStarter(),
+                ],
+                if (trip != null) ...<Widget>[
+                  const SizedBox(height: 24),
+                  _buildTripChecklist(context, trip),
+                ],
+                const SizedBox(height: 24),
+                _buildHistorySection(context),
+              ],
       ),
     );
   }

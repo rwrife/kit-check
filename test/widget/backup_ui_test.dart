@@ -66,6 +66,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('advanced-screen-button')));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('JSON export writes valid backup content to clipboard', (

@@ -31,3 +31,6 @@ backups/
 fastlane/report.xml
 fastlane/Preview.html
 fastlane/test_output/
+
+# Local Git worktrees
+.worktrees/
