@@ -24,8 +24,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _tripNameController = TextEditingController();
-  final TextEditingController _tripEditNameController =
-      TextEditingController();
+  final TextEditingController _tripEditNameController = TextEditingController();
   final TextEditingController _historySearchController =
       TextEditingController();
   final TextEditingController _historyFromController = TextEditingController();
@@ -147,10 +146,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openKitEditor(KitTemplate? kit) async {
     final saved = await Navigator.of(context).push<KitTemplate>(
       MaterialPageRoute<KitTemplate>(
-        builder: (_) => KitEditorScreen(
-          repository: widget.repository,
-          kit: kit,
-        ),
+        builder: (_) =>
+            KitEditorScreen(repository: widget.repository, kit: kit),
       ),
     );
     if (saved != null) {
@@ -168,8 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final created = await widget.repository.createTripFromKits(
         kitIds: _allKits
             .where(
-              (kit) =>
-                  !kit.isArchived && _selectedTripKitIds.contains(kit.id),
+              (kit) => !kit.isArchived && _selectedTripKitIds.contains(kit.id),
             )
             .map((kit) => kit.id)
             .toList(growable: false),
@@ -690,9 +686,10 @@ class _HomeScreenState extends State<HomeScreen> {
             child: switch (_selectedTab) {
               0 => _buildHomePage(),
               1 => _buildKitLibrary(),
-              2 => _selectedTripId == null
-                  ? _buildTripsPage()
-                  : _buildTripManagerPage(),
+              2 =>
+                _selectedTripId == null
+                    ? _buildTripsPage()
+                    : _buildTripManagerPage(),
               _ => _buildAdvancedPage(),
             },
           ),
@@ -756,7 +753,9 @@ class _HomeScreenState extends State<HomeScreen> {
           'Local-only mode: '
           '${widget.configuration.dataMode == DataMode.localOnly ? 'enabled' : 'disabled'}',
         ),
-        Text('Network requests allowed: ${widget.configuration.allowNetworkRequests}'),
+        Text(
+          'Network requests allowed: ${widget.configuration.allowNetworkRequests}',
+        ),
         Text('Account required: ${widget.configuration.requiresAccount}'),
         const SizedBox(height: 16),
         const Text(
@@ -770,7 +769,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 8),
         if (acquisitionItems.isEmpty)
-          const Text('Nothing to acquire. Mark kit items when they need buying.'),
+          const Text(
+            'Nothing to acquire. Mark kit items when they need buying.',
+          ),
         for (final entry in acquisitionItems)
           CheckboxListTile(
             key: ValueKey<String>(
@@ -900,7 +901,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 8),
         FilledButton(
           key: const ValueKey('start-trip-button'),
-          onPressed: !_isBusy &&
+          onPressed:
+              !_isBusy &&
                   _tripNameController.text.trim().isNotEmpty &&
                   _selectedTripKitIds.isNotEmpty
               ? _createTripFromSelection
@@ -1019,7 +1021,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: <Widget>[
-        Text('Advanced tools', style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          'Advanced tools',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         const SizedBox(height: 24),
         _buildDataSection(context),
       ],
@@ -1247,9 +1252,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   button: true,
                   child: FilledButton.tonal(
                     key: ValueKey<String>('open-trip-${trip.id.value}'),
-                    onPressed: _isBusy
-                        ? null
-                        : () => _openTrip(trip),
+                    onPressed: _isBusy ? null : () => _openTrip(trip),
                     child: const Text('Open'),
                   ),
                 ),

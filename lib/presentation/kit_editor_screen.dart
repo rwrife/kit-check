@@ -4,11 +4,7 @@ import 'package:kit_check/persistence/kit_check_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
 class KitEditorScreen extends StatefulWidget {
-  const KitEditorScreen({
-    super.key,
-    required this.repository,
-    this.kit,
-  });
+  const KitEditorScreen({super.key, required this.repository, this.kit});
 
   final KitCheckRepository repository;
   final KitTemplate? kit;
@@ -103,14 +99,14 @@ class _KitEditorScreenState extends State<KitEditorScreen> {
         await widget.repository.saveKit(updated);
       } catch (error) {
         if (existing == null) {
-        try {
-          await widget.repository.deleteKit(savedIdentity.id);
-        } catch (cleanupError) {
-          throw StateError(
-            'Save failed: $error. Could not remove the incomplete kit: '
-            '$cleanupError',
-          );
-        }
+          try {
+            await widget.repository.deleteKit(savedIdentity.id);
+          } catch (cleanupError) {
+            throw StateError(
+              'Save failed: $error. Could not remove the incomplete kit: '
+              '$cleanupError',
+            );
+          }
         }
         rethrow;
       }
@@ -236,7 +232,8 @@ class _KitEditorScreenState extends State<KitEditorScreen> {
               value: item.needsAcquire,
               onChanged: _isBusy
                   ? null
-                  : (value) => setState(() => item.needsAcquire = value ?? false),
+                  : (value) =>
+                        setState(() => item.needsAcquire = value ?? false),
             ),
           ],
         ),
