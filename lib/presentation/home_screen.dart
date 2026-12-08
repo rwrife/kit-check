@@ -611,7 +611,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   'Network requests allowed: '
                   '${widget.configuration.allowNetworkRequests}',
                 ),
-                Text('Account required: ${widget.configuration.requiresAccount}'),
+                Text(
+                  'Account required: ${widget.configuration.requiresAccount}',
+                ),
                 if (_errorMessage != null) ...<Widget>[
                   const SizedBox(height: 16),
                   Semantics(
@@ -626,7 +628,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Text(
                           _errorMessage!,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onErrorContainer,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
                           ),
                         ),
                       ),
@@ -663,7 +667,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Text(
                           _errorMessage!,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onErrorContainer,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
                           ),
                         ),
                       ),
