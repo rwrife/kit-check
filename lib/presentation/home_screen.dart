@@ -1011,6 +1011,16 @@ class _HomeScreenState extends State<HomeScreen> {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 24),
+        Text(
+          'Local-only mode: '
+          '${widget.configuration.dataMode == DataMode.localOnly ? 'enabled' : 'disabled'}',
+        ),
+        Text(
+          'Network requests allowed: '
+          '${widget.configuration.allowNetworkRequests}',
+        ),
+        Text('Account required: ${widget.configuration.requiresAccount}'),
+        const SizedBox(height: 24),
         _buildDataSection(context),
       ],
     );
