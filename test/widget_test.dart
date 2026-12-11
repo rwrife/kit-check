@@ -15,6 +15,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Kit Check'), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-backup-button')), findsNothing);
+    expect(find.textContaining('Local-only mode: enabled'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('advanced-screen-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Advanced'), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-backup-button')), findsOneWidget);
     expect(find.textContaining('Local-only mode: enabled'), findsOneWidget);
     expect(
       find.textContaining('Network requests allowed: false'),
