@@ -301,10 +301,13 @@ void main() {
     expect(remaining, hasLength(3));
   });
 
-  testWidgets('empty history explains there are no trips yet', (tester) async {
+  testWidgets('empty history invites the user to start a trip', (tester) async {
     final repository = InMemoryKitCheckRepository();
     await pumpApp(tester, repository);
 
-    expect(find.text('No trips yet.'), findsOneWidget);
+    expect(
+      find.text('No trips yet. Start a trip checklist above.'),
+      findsOneWidget,
+    );
   });
 }
