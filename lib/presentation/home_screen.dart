@@ -749,15 +749,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Text(
-          'Local-only mode: '
-          '${widget.configuration.dataMode == DataMode.localOnly ? 'enabled' : 'disabled'}',
-        ),
-        Text(
-          'Network requests allowed: ${widget.configuration.allowNetworkRequests}',
-        ),
-        Text('Account required: ${widget.configuration.requiresAccount}'),
-        const SizedBox(height: 16),
         const Text(
           'No cloud account is required. All MVP data stays on-device unless '
           'the user explicitly exports it.',
