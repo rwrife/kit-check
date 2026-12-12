@@ -63,6 +63,7 @@ void main() {
                 quantity: 3,
                 note: 'Wool pairs',
                 categoryId: category,
+                needsAcquire: true,
                 sortOrder: 0,
               ),
             ],
@@ -86,11 +87,13 @@ void main() {
 
         final archived = all.firstWhere((kit) => kit.id == created.id);
         expect(archived.isArchived, isTrue);
+        expect(archived.items.single.needsAcquire, isTrue);
 
         final visible = await repository.loadKits(includeArchived: false);
         expect(visible, hasLength(1));
         expect(visible.single.id, duplicated.id);
         expect(visible.single.items.single.categoryId, isNotNull);
+        expect(visible.single.items.single.needsAcquire, isTrue);
 
         await repository.deleteKit(created.id);
 
@@ -270,6 +273,54 @@ void main() {
       },
     );
 
+    test('creates and reloads a trip with multiple source kits', () async {
+      final packingKit = model.KitTemplate(
+        id: model.KitId('kit-packing'),
+        name: 'Packing Kit',
+        items: <model.KitItemTemplate>[
+          model.KitItemTemplate(
+            id: model.ItemId('item-passport'),
+            name: 'Passport',
+            needsAcquire: true,
+            sortOrder: 0,
+          ),
+        ],
+      );
+      final cameraKit = model.KitTemplate(
+        id: model.KitId('kit-camera'),
+        name: 'Camera Kit',
+        items: <model.KitItemTemplate>[
+          model.KitItemTemplate(
+            id: model.ItemId('item-camera'),
+            name: 'Camera',
+            sortOrder: 0,
+          ),
+        ],
+      );
+      await repository.saveKit(packingKit);
+      await repository.saveKit(cameraKit);
+
+      final trip = await repository.createTripFromKits(
+        kitIds: <model.KitId>[packingKit.id, cameraKit.id],
+        tripName: 'Seattle Weekend',
+        startedOn: DateTime.utc(2026, 9, 6),
+      );
+      expect(trip.sourceKits, hasLength(2));
+      expect(trip.kitName, 'Packing Kit, Camera Kit');
+      expect(trip.items, hasLength(2));
+      expect(trip.items.first.needsAcquire, isTrue);
+
+      await repository.close();
+      await openRepository();
+
+      final reloaded = await repository.loadTrip(trip.id);
+      expect(reloaded, isNotNull);
+      final savedTrip = reloaded!;
+      expect(savedTrip.sourceKits, hasLength(2));
+      expect(savedTrip.sourceKits.last.name, 'Camera Kit');
+      expect(savedTrip.items.first.needsAcquire, isTrue);
+    });
+
     test('persists checklist transitions and unresolved trip items', () async {
       final kit = model.KitTemplate(
         id: model.KitId('kit-core'),
@@ -283,6 +334,7 @@ void main() {
           model.KitItemTemplate(
             id: model.ItemId('item-socks'),
             name: 'Socks',
+            needsAcquire: true,
             sortOrder: 1,
           ),
         ],
@@ -293,6 +345,12 @@ void main() {
         kitId: kit.id,
         tripName: 'Road trip',
         startedOn: DateTime.utc(2026, 9, 6),
+      );
+      expect(
+        trip.items
+            .singleWhere((item) => item.itemId.value == 'item-socks')
+            .needsAcquire,
+        isTrue,
       );
 
       final progressed = trip
@@ -318,6 +376,12 @@ void main() {
       };
       expect(statusByItem['item-passport'], model.ChecklistStatus.returned);
       expect(statusByItem['item-socks'], model.ChecklistStatus.omitted);
+      expect(
+        reloaded.items
+            .singleWhere((item) => item.itemId.value == 'item-socks')
+            .needsAcquire,
+        isTrue,
+      );
       expect(
         reloaded.unresolvedItems.map((item) => item.itemId.value),
         <String>['item-socks'],

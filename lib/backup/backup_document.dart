@@ -6,7 +6,8 @@ import 'package:kit_check/domain/models.dart';
 ///
 /// Version history:
 /// - 1: initial format (kits with categories/items, trips with checklist
-///   snapshot items). Timestamps are epoch milliseconds in UTC.
+///   snapshot items). Timestamps are epoch milliseconds in UTC. The optional
+///   `needsAcquire` item field defaults to false for older backups.
 const int backupSchemaVersion = 1;
 
 /// The only accepted value for the `app` field of a backup document.
@@ -61,6 +62,7 @@ class BackupDocument {
 ///       "items": [
 ///         {
 ///           "id": "item-1", "name": "Socks", "quantity": 3, "note": null,
+///           "needsAcquire": false,
 ///           "categoryId": "cat-1", "sortOrder": 0
 ///         }
 ///       ]
@@ -71,13 +73,15 @@ class BackupDocument {
 ///       "id": "trip-1",
 ///       "kitId": "kit-1",
 ///       "kitName": "Weekend Kit",
+///       "sourceKits": [ { "id": "kit-1", "name": "Weekend Kit" } ],
 ///       "tripName": "Seattle Weekend",
 ///       "tripNote": null,
 ///       "startedOnMs": 1767225600000,
 ///       "items": [
 ///         {
 ///           "itemId": "item-1", "itemName": "Socks", "quantity": 3,
-///           "note": null, "categoryName": "Clothes", "status": "omitted",
+///           "note": null, "categoryName": "Clothes", "needsAcquire": false,
+///           "status": "omitted",
 ///           "omissionNote": "Laundry not finished"
 ///         }
 ///       ]
@@ -201,6 +205,7 @@ class BackupCodec {
               'name': item.name,
               'quantity': item.quantity,
               'note': item.note,
+              'needsAcquire': item.needsAcquire,
               'categoryId': item.categoryId?.value,
               'sortOrder': item.sortOrder,
             },
@@ -214,6 +219,9 @@ class BackupCodec {
       'id': trip.id.value,
       'kitId': trip.kitId.value,
       'kitName': trip.kitName,
+      'sourceKits': trip.sourceKits
+          .map((kit) => <String, Object?>{'id': kit.id.value, 'name': kit.name})
+          .toList(growable: false),
       'tripName': trip.tripName,
       'tripNote': trip.tripNote,
       'startedOnMs': trip.startedOn.toUtc().millisecondsSinceEpoch,
@@ -225,6 +233,7 @@ class BackupCodec {
               'quantity': item.quantity,
               'note': item.note,
               'categoryName': item.categoryName,
+              'needsAcquire': item.needsAcquire,
               'status': _encodeStatus(item.status),
               'omissionNote': item.omissionNote,
             },
@@ -315,6 +324,9 @@ class BackupCodec {
             itemPath,
           ),
           note: _requireNullableString(item['note'], 'note', itemPath),
+          needsAcquire: item['needsAcquire'] == null
+              ? false
+              : _requireBool(item['needsAcquire'], 'needsAcquire', itemPath),
           categoryId: categoryId == null ? null : CategoryId(categoryId),
           sortOrder: _requireNonNegativeInt(
             item['sortOrder'],
@@ -394,6 +406,9 @@ class BackupCodec {
             itemPath,
           ),
           note: _requireNullableString(item['note'], 'note', itemPath),
+          needsAcquire: item['needsAcquire'] == null
+              ? false
+              : _requireBool(item['needsAcquire'], 'needsAcquire', itemPath),
           categoryName: _requireNullableString(
             item['categoryName'],
             'categoryName',
@@ -408,18 +423,24 @@ class BackupCodec {
     }
 
     final startedOnMs = _requireInt(map['startedOnMs'], 'startedOnMs', path);
+    final kitId = KitId(
+      _requireString(map['kitId'], 'kitId', path, allowEmpty: false),
+    );
+    final kitName = _requireString(
+      map['kitName'],
+      'kitName',
+      path,
+      allowEmpty: false,
+    );
+    final sourceKits = map['sourceKits'] == null
+        ? <TripSourceKit>[TripSourceKit(id: kitId, name: kitName)]
+        : _readTripSourceKits(map['sourceKits'], path);
 
     return TripChecklistSnapshot(
       id: TripId(_requireString(map['id'], 'id', path, allowEmpty: false)),
-      kitId: KitId(
-        _requireString(map['kitId'], 'kitId', path, allowEmpty: false),
-      ),
-      kitName: _requireString(
-        map['kitName'],
-        'kitName',
-        path,
-        allowEmpty: false,
-      ),
+      kitId: kitId,
+      kitName: kitName,
+      sourceKits: sourceKits,
       tripName: _requireString(
         map['tripName'],
         'tripName',
@@ -430,6 +451,39 @@ class BackupCodec {
       startedOn: DateTime.fromMillisecondsSinceEpoch(startedOnMs, isUtc: true),
       items: items,
     );
+  }
+
+  static List<TripSourceKit> _readTripSourceKits(Object? raw, String path) {
+    final sourceKits = <TripSourceKit>[];
+    final ids = <String>{};
+    final values = _requireList(raw, '$path.sourceKits');
+    if (values.isEmpty) {
+      throw BackupValidationException(
+        '$path.sourceKits: at least one kit is required',
+      );
+    }
+    for (var index = 0; index < values.length; index += 1) {
+      final itemPath = '$path.sourceKits[$index]';
+      final kit = _requireMap(values[index], itemPath);
+      final id = _requireString(kit['id'], 'id', itemPath, allowEmpty: false);
+      if (!ids.add(id)) {
+        throw BackupValidationException(
+          '$itemPath: duplicate source kit id $id',
+        );
+      }
+      sourceKits.add(
+        TripSourceKit(
+          id: KitId(id),
+          name: _requireString(
+            kit['name'],
+            'name',
+            itemPath,
+            allowEmpty: false,
+          ),
+        ),
+      );
+    }
+    return sourceKits;
   }
 
   static String _encodeStatus(ChecklistStatus status) {

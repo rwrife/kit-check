@@ -54,19 +54,51 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
     String? tripNote,
     DateTime? startedOn,
   }) async {
-    final kit = await _loadKitById(kitId);
-    if (kit == null) {
-      throw StateError('Kit not found: ${kitId.value}');
+    return createTripFromKits(
+      kitIds: <model.KitId>[kitId],
+      tripName: tripName,
+      tripNote: tripNote,
+      startedOn: startedOn,
+    );
+  }
+
+  @override
+  Future<model.TripChecklistSnapshot> createTripFromKits({
+    required List<model.KitId> kitIds,
+    required String tripName,
+    String? tripNote,
+    DateTime? startedOn,
+  }) async {
+    if (kitIds.isEmpty) {
+      throw ArgumentError.value(
+        kitIds,
+        'kitIds',
+        'At least one kit is required',
+      );
+    }
+    if (kitIds.toSet().length != kitIds.length) {
+      throw ArgumentError.value(
+        kitIds,
+        'kitIds',
+        'Duplicate kits are not allowed',
+      );
+    }
+    final kits = <model.KitTemplate>[];
+    for (final id in kitIds) {
+      final kit = await _loadKitById(id);
+      if (kit == null) {
+        throw StateError('Kit not found: ${id.value}');
+      }
+      kits.add(kit);
     }
 
-    final trip = model.TripChecklistSnapshot.fromKitTemplate(
+    final trip = model.TripChecklistSnapshot.fromKitTemplates(
       id: model.TripId(_idFactory('trip')),
-      kit: kit,
+      kits: kits,
       tripName: tripName,
       tripNote: tripNote,
       startedOn: startedOn ?? _clock(),
     );
-
     await saveTrip(trip);
     return trip;
   }
@@ -120,6 +152,7 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
             name: item.name,
             quantity: item.quantity,
             note: item.note,
+            needsAcquire: item.needsAcquire,
             categoryId: item.categoryId == null
                 ? null
                 : categoryMap[item.categoryId!],
@@ -258,6 +291,17 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
               .toList(growable: false),
         );
       });
+
+      for (final item in canonical.items.where((item) => item.needsAcquire)) {
+        await _database.customUpdate(
+          'INSERT INTO kit_item_acquisition_flags (kit_id, item_id) '
+          'VALUES (?, ?)',
+          variables: <Variable<Object>>[
+            Variable.withString(canonical.id.value),
+            Variable.withString(item.id.value),
+          ],
+        );
+      }
     });
   }
 
@@ -285,6 +329,24 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
             ),
           );
 
+      await _database.customUpdate(
+        'DELETE FROM trip_source_kits WHERE trip_id = ?',
+        variables: <Variable<Object>>[Variable.withString(trip.id.value)],
+      );
+      for (var index = 0; index < trip.sourceKits.length; index += 1) {
+        final sourceKit = trip.sourceKits[index];
+        await _database.customUpdate(
+          'INSERT INTO trip_source_kits '
+          '(trip_id, kit_id, kit_name, sort_order) VALUES (?, ?, ?, ?)',
+          variables: <Variable<Object>>[
+            Variable.withString(trip.id.value),
+            Variable.withString(sourceKit.id.value),
+            Variable.withString(sourceKit.name),
+            Variable.withInt(index),
+          ],
+        );
+      }
+
       await (_database.delete(
         _database.tripChecklistItems,
       )..where((tbl) => tbl.tripId.equals(trip.id.value))).go();
@@ -311,6 +373,17 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
               .toList(growable: false),
         );
       });
+
+      for (final item in trip.items.where((item) => item.needsAcquire)) {
+        await _database.customUpdate(
+          'INSERT INTO trip_item_acquisition_flags (trip_id, item_id) '
+          'VALUES (?, ?)',
+          variables: <Variable<Object>>[
+            Variable.withString(trip.id.value),
+            Variable.withString(item.itemId.value),
+          ],
+        );
+      }
     });
   }
 
@@ -340,6 +413,16 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
   }
 
   Future<model.KitTemplate> _loadKitGraph(Kit kitRow) async {
+    final acquisitionRows = await _database
+        .customSelect(
+          'SELECT item_id FROM kit_item_acquisition_flags WHERE kit_id = ?',
+          variables: <Variable<Object>>[Variable.withString(kitRow.id)],
+        )
+        .get();
+    final itemsToAcquire = acquisitionRows
+        .map((row) => row.read<String>('item_id'))
+        .toSet();
+
     final categoryRows =
         await (_database.select(_database.kitCategories)
               ..where((tbl) => tbl.kitId.equals(kitRow.id))
@@ -379,6 +462,7 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
             name: row.name,
             quantity: row.quantity,
             note: row.note,
+            needsAcquire: itemsToAcquire.contains(row.id),
             categoryId: row.categoryId == null
                 ? null
                 : model.CategoryId(row.categoryId!),
@@ -401,6 +485,39 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
   }
 
   Future<model.TripChecklistSnapshot> _loadTripGraph(Trip row) async {
+    final sourceKitRows = await _database
+        .customSelect(
+          'SELECT kit_id, kit_name FROM trip_source_kits '
+          'WHERE trip_id = ? ORDER BY sort_order',
+          variables: <Variable<Object>>[Variable.withString(row.id)],
+        )
+        .get();
+    final sourceKits = sourceKitRows.isEmpty
+        ? <model.TripSourceKit>[
+            model.TripSourceKit(
+              id: model.KitId(row.sourceKitId),
+              name: row.sourceKitName,
+            ),
+          ]
+        : sourceKitRows
+              .map(
+                (sourceKitRow) => model.TripSourceKit(
+                  id: model.KitId(sourceKitRow.read<String>('kit_id')),
+                  name: sourceKitRow.read<String>('kit_name'),
+                ),
+              )
+              .toList(growable: false);
+
+    final acquisitionRows = await _database
+        .customSelect(
+          'SELECT item_id FROM trip_item_acquisition_flags WHERE trip_id = ?',
+          variables: <Variable<Object>>[Variable.withString(row.id)],
+        )
+        .get();
+    final itemsToAcquire = acquisitionRows
+        .map((row) => row.read<String>('item_id'))
+        .toSet();
+
     final itemRows =
         await (_database.select(_database.tripChecklistItems)
               ..where((tbl) => tbl.tripId.equals(row.id))
@@ -419,6 +536,7 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
             quantity: itemRow.quantity,
             note: itemRow.note,
             categoryName: itemRow.categoryName,
+            needsAcquire: itemsToAcquire.contains(itemRow.itemId),
             status: _decodeStatus(itemRow.status),
             omissionNote: itemRow.omissionNote,
           ),
@@ -429,6 +547,7 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
       id: model.TripId(row.id),
       kitId: model.KitId(row.sourceKitId),
       kitName: row.sourceKitName,
+      sourceKits: sourceKits,
       tripName: row.tripName,
       tripNote: row.tripNote,
       startedOn: DateTime.fromMillisecondsSinceEpoch(
@@ -554,6 +673,7 @@ class LocalDriftKitCheckRepository implements KitCheckRepository {
           name: item.name,
           quantity: item.quantity,
           note: item.note,
+          needsAcquire: item.needsAcquire,
           categoryId:
               item.categoryId != null &&
                   knownCategoryIds.contains(item.categoryId!)
