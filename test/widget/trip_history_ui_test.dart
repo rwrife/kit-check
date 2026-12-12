@@ -75,6 +75,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-trips')));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('history lists all trips newest-first with local-only notice', (
@@ -104,6 +106,9 @@ void main() {
   testWidgets('search filters history case-insensitively', (tester) async {
     final repository = await seedTrips(tester);
     await pumpApp(tester, repository);
+    final boat = (await repository.loadTrips()).firstWhere(
+      (trip) => trip.tripName == 'Boat Trip',
+    );
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('history-search-field')),
@@ -115,7 +120,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2 of 3 trip(s) match'), findsOneWidget);
-    expect(find.text('Boat Trip'), findsNothing);
+    expect(find.byKey(ValueKey('history-trip-${boat.id.value}')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('history-clear-filters')));
     await tester.pumpAndSettle();
@@ -125,6 +130,11 @@ void main() {
   testWidgets('kit dropdown filter limits results', (tester) async {
     final repository = await seedTrips(tester);
     await pumpApp(tester, repository);
+    final trips = await repository.loadTrips();
+    final boat = trips.firstWhere((trip) => trip.tripName == 'Boat Trip');
+    final weekend = trips.firstWhere(
+      (trip) => trip.tripName == 'Seattle Weekend',
+    );
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('history-kit-filter')),
@@ -137,7 +147,14 @@ void main() {
 
     expect(find.text('1 of 3 trip(s) match'), findsOneWidget);
     expect(find.text('Boat Trip'), findsOneWidget);
-    expect(find.text('Seattle Weekend'), findsNothing);
+    expect(
+      find.byKey(ValueKey('history-trip-${weekend.id.value}')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(ValueKey('history-trip-${boat.id.value}')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('date range filter matches inclusively by started date', (
@@ -145,6 +162,10 @@ void main() {
   ) async {
     final repository = await seedTrips(tester);
     await pumpApp(tester, repository);
+    final trips = await repository.loadTrips();
+    final weekend = trips.firstWhere(
+      (trip) => trip.tripName == 'Seattle Weekend',
+    );
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('history-from-field')),
@@ -161,7 +182,10 @@ void main() {
 
     expect(find.text('1 of 3 trip(s) match'), findsOneWidget);
     expect(find.text('Seattle Business Trip'), findsOneWidget);
-    expect(find.text('Seattle Weekend'), findsNothing);
+    expect(
+      find.byKey(ValueKey('history-trip-${weekend.id.value}')),
+      findsNothing,
+    );
   });
 
   testWidgets('unresolved chip hides trips with all items returned', (
@@ -184,6 +208,9 @@ void main() {
     await repository.saveTrip(updated);
 
     await pumpApp(tester, repository);
+    final businessTrip = (await repository.loadTrips()).firstWhere(
+      (trip) => trip.tripName == 'Seattle Business Trip',
+    );
 
     // Before the chip, the completed trip is visible with its label.
     expect(find.text('Completed — all items returned'), findsOneWidget);
@@ -195,7 +222,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2 of 3 trip(s) match'), findsOneWidget);
-    expect(find.text('Seattle Business Trip'), findsNothing);
+    expect(
+      find.byKey(ValueKey('history-trip-${businessTrip.id.value}')),
+      findsNothing,
+    );
   });
 
   testWidgets('empty search result shows empty-state message', (tester) async {
@@ -271,7 +301,7 @@ void main() {
     expect(remaining, hasLength(3));
   });
 
-  testWidgets('empty history explains there are no trips yet', (tester) async {
+  testWidgets('empty history invites the user to start a trip', (tester) async {
     final repository = InMemoryKitCheckRepository();
     await pumpApp(tester, repository);
 

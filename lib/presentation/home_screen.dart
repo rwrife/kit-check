@@ -5,6 +5,7 @@ import 'package:kit_check/backup/backup_service.dart';
 import 'package:kit_check/domain/models.dart';
 import 'package:kit_check/history/trip_history_query.dart';
 import 'package:kit_check/persistence/kit_check_repository.dart';
+import 'package:kit_check/presentation/kit_editor_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -22,27 +23,26 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final TextEditingController _kitNameController = TextEditingController();
-  final TextEditingController _itemNameController = TextEditingController();
   final TextEditingController _tripNameController = TextEditingController();
+  final TextEditingController _tripEditNameController = TextEditingController();
   final TextEditingController _historySearchController =
       TextEditingController();
   final TextEditingController _historyFromController = TextEditingController();
   final TextEditingController _historyToController = TextEditingController();
 
-  final List<String> _draftItems = <String>[];
-
   late final BackupService _backupService = BackupService(widget.repository);
 
-  KitTemplate? _kit;
   TripChecklistSnapshot? _trip;
   bool _isBusy = false;
-  bool _showAdvanced = false;
   String? _errorMessage;
 
   List<KitTemplate> _allKits = const <KitTemplate>[];
   List<TripChecklistSnapshot> _allTrips = const <TripChecklistSnapshot>[];
   KitId? _historyKitFilter;
+  final Set<KitId> _selectedTripKitIds = <KitId>{};
+  final Set<KitId> _additionalKitIds = <KitId>{};
+  int _selectedTab = 0;
+  TripId? _selectedTripId;
   TripStateFilter _historyState = TripStateFilter.all;
   bool _historyUnresolvedOnly = false;
 
@@ -54,9 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    _kitNameController.dispose();
-    _itemNameController.dispose();
     _tripNameController.dispose();
+    _tripEditNameController.dispose();
     _historySearchController.dispose();
     _historyFromController.dispose();
     _historyToController.dispose();
@@ -76,21 +75,34 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       final visibleKitIds = activeKits.map((kit) => kit.id).toSet();
+      TripChecklistSnapshot? selectedTrip;
+      for (final trip in trips) {
+        if (trip.id == _selectedTripId) {
+          selectedTrip = trip;
+          break;
+        }
+      }
 
       setState(() {
         _allKits = allKits;
         _allTrips = trips;
+        _trip = selectedTrip ?? (trips.isEmpty ? null : trips.first);
+        _selectedTripKitIds.removeWhere(
+          (kitId) => !visibleKitIds.contains(kitId),
+        );
+        _additionalKitIds.removeWhere(
+          (kitId) =>
+              !visibleKitIds.contains(kitId) ||
+              selectedTrip?.sourceKits.any((source) => source.id == kitId) ==
+                  true,
+        );
         if (_historyKitFilter != null &&
             !visibleKitIds.contains(_historyKitFilter)) {
           _historyKitFilter = null;
         }
-        if (activeKits.isNotEmpty) {
-          _kit = activeKits.first;
-          _kitNameController.text = activeKits.first.name;
-        }
-        if (trips.isNotEmpty) {
-          _trip = trips.first;
-          _tripNameController.text = trips.first.tripName;
+        if (_selectedTripId != null &&
+            !trips.any((trip) => trip.id == _selectedTripId)) {
+          _selectedTripId = null;
         }
       });
     } catch (error) {
@@ -131,81 +143,135 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _addDraftItem() {
-    final itemName = _itemNameController.text.trim();
-    if (itemName.isEmpty) {
-      return;
+  Future<void> _openKitEditor(KitTemplate? kit) async {
+    final saved = await Navigator.of(context).push<KitTemplate>(
+      MaterialPageRoute<KitTemplate>(
+        builder: (_) =>
+            KitEditorScreen(repository: widget.repository, kit: kit),
+      ),
+    );
+    if (saved != null) {
+      await _bootstrapFromRepository();
     }
-
-    setState(() {
-      _draftItems.add(itemName);
-      _itemNameController.clear();
-      _errorMessage = null;
-    });
   }
 
-  void _removeDraftItemAt(int index) {
-    setState(() {
-      _draftItems.removeAt(index);
-    });
-  }
-
-  Future<void> _createKit() async {
-    final kitName = _kitNameController.text.trim();
-    if (kitName.isEmpty || _draftItems.isEmpty) {
-      return;
-    }
-
-    await _runBusy(() async {
-      final created = await widget.repository.createKit(kitName);
-      final populated = KitTemplate(
-        id: created.id,
-        name: created.name,
-        items: <KitItemTemplate>[
-          for (var index = 0; index < _draftItems.length; index += 1)
-            KitItemTemplate(
-              id: ItemId('item-${index + 1}'),
-              name: _draftItems[index],
-              sortOrder: index,
-            ),
-        ],
-      );
-
-      await widget.repository.saveKit(populated);
-
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _kit = populated;
-        _trip = null;
-        _tripNameController.clear();
-        _draftItems.clear();
-        _allKits = <KitTemplate>[..._allKits, populated];
-      });
-    });
-  }
-
-  Future<void> _startTrip() async {
-    final kit = _kit;
+  Future<void> _createTripFromSelection() async {
     final tripName = _tripNameController.text.trim();
-    if (kit == null || tripName.isEmpty) {
+    if (_selectedTripKitIds.isEmpty || tripName.isEmpty) {
       return;
     }
 
     await _runBusy(() async {
-      final created = await widget.repository.createTrip(
-        kitId: kit.id,
+      final created = await widget.repository.createTripFromKits(
+        kitIds: _allKits
+            .where(
+              (kit) => !kit.isArchived && _selectedTripKitIds.contains(kit.id),
+            )
+            .map((kit) => kit.id)
+            .toList(growable: false),
         tripName: tripName,
       );
-
+      await _bootstrapFromRepository();
       if (!mounted) {
         return;
       }
       setState(() {
         _trip = created;
-        _allTrips = <TripChecklistSnapshot>[created, ..._allTrips];
+        _selectedTripId = created.id;
+        _selectedTab = 2;
+        _selectedTripKitIds.clear();
+        _tripNameController.clear();
       });
+    });
+  }
+
+  Future<void> _saveTripName() async {
+    final trip = _trip;
+    final name = _tripEditNameController.text.trim();
+    if (trip == null || name.isEmpty || name == trip.tripName) {
+      return;
+    }
+    await _runBusy(() async {
+      final updated = TripChecklistSnapshot(
+        id: trip.id,
+        kitId: trip.kitId,
+        kitName: trip.kitName,
+        sourceKits: trip.sourceKits,
+        tripName: name,
+        tripNote: trip.tripNote,
+        startedOn: trip.startedOn,
+        items: trip.items,
+      );
+      await widget.repository.saveTrip(updated);
+      await _bootstrapFromRepository();
+      if (mounted) {
+        setState(() {
+          _trip = updated;
+          _tripEditNameController.text = updated.tripName;
+        });
+      }
+    });
+  }
+
+  Future<void> _addKitsToTrip() async {
+    final trip = _trip;
+    if (trip == null || _additionalKitIds.isEmpty) {
+      return;
+    }
+    await _runBusy(() async {
+      var updated = trip;
+      for (final kit in _allKits) {
+        if (_additionalKitIds.contains(kit.id)) {
+          updated = updated.addKit(kit);
+        }
+      }
+      await widget.repository.saveTrip(updated);
+      await _bootstrapFromRepository();
+      if (mounted) {
+        setState(() {
+          _trip = updated;
+          _additionalKitIds.clear();
+          _tripEditNameController.text = updated.tripName;
+        });
+      }
+    });
+  }
+
+  Future<void> _setKitAcquired(
+    KitTemplate kit,
+    KitItemTemplate item,
+    bool needsAcquire,
+  ) async {
+    await _runBusy(() async {
+      final updatedKit = KitTemplate(
+        id: kit.id,
+        name: kit.name,
+        categories: kit.categories,
+        isArchived: kit.isArchived,
+        items: <KitItemTemplate>[
+          for (final current in kit.items)
+            KitItemTemplate(
+              id: current.id,
+              name: current.name,
+              quantity: current.quantity,
+              note: current.note,
+              categoryId: current.categoryId,
+              needsAcquire: current.id == item.id
+                  ? needsAcquire
+                  : current.needsAcquire,
+              sortOrder: current.sortOrder,
+            ),
+        ],
+      );
+      await widget.repository.saveKit(updatedKit);
+      await _bootstrapFromRepository();
+    });
+  }
+
+  Future<void> _setKitArchived(KitTemplate kit, bool isArchived) async {
+    await _runBusy(() async {
+      await widget.repository.setKitArchived(kit.id, isArchived: isArchived);
+      await _bootstrapFromRepository();
     });
   }
 
@@ -396,11 +462,12 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       setState(() {
-        _kit = null;
         _trip = null;
-        _kitNameController.clear();
         _tripNameController.clear();
-        _draftItems.clear();
+        _tripEditNameController.clear();
+        _selectedTripId = null;
+        _selectedTripKitIds.clear();
+        _additionalKitIds.clear();
       });
       _showNotice('All local data deleted.');
     });
@@ -463,16 +530,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     await _runBusy(() async {
+      if (_selectedTripId == trip.id) {
+        setState(() {
+          _selectedTripId = null;
+          _tripEditNameController.clear();
+        });
+      }
       await widget.repository.deleteTrip(trip.id);
       await _bootstrapFromRepository();
       if (!mounted) {
         return;
-      }
-      if (_trip?.id == trip.id) {
-        setState(() {
-          _trip = null;
-          _tripNameController.clear();
-        });
       }
       _showNotice('Trip deleted from local history.');
     });
@@ -576,120 +643,377 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final trip = _trip;
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(_showAdvanced ? 'Advanced' : 'Kit Check'),
-        leading: _showAdvanced
-            ? IconButton(
-                tooltip: 'Back to home',
-                onPressed: () => setState(() => _showAdvanced = false),
-                icon: const Icon(Icons.arrow_back),
-              )
-            : null,
-        actions: _showAdvanced
-            ? null
-            : <Widget>[
-                TextButton.icon(
-                  key: const ValueKey('advanced-screen-button'),
-                  onPressed: () => setState(() => _showAdvanced = true),
-                  icon: const Icon(Icons.tune),
-                  label: const Text('Advanced'),
-                ),
-              ],
+        title: Text(switch (_selectedTab) {
+          0 => 'Kit Check',
+          1 => 'Kits',
+          2 => _selectedTripId == null ? 'Trips' : 'Trip checklist',
+          _ => 'Advanced',
+        }),
+        actions: <Widget>[
+          if (_selectedTab != 3)
+            TextButton.icon(
+              key: const ValueKey('advanced-screen-button'),
+              onPressed: () => setState(() => _selectedTab = 3),
+              icon: const Icon(Icons.tune),
+              label: const Text('Advanced'),
+            ),
+        ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: _showAdvanced
-            ? <Widget>[
-                Text(
-                  'Local-only mode: '
-                  '${widget.configuration.dataMode == DataMode.localOnly ? 'enabled' : 'disabled'}',
+      body: Column(
+        children: <Widget>[
+          if (_errorMessage != null)
+            Semantics(
+              label: 'Workflow error',
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                Text(
-                  'Network requests allowed: '
-                  '${widget.configuration.allowNetworkRequests}',
-                ),
-                Text(
-                  'Account required: ${widget.configuration.requiresAccount}',
-                ),
-                if (_errorMessage != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  Semantics(
-                    label: 'Workflow error',
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          _errorMessage!,
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                const Text(
-                  'No cloud account is required. All MVP data stays on-device '
-                  'unless the user explicitly exports it.',
-                ),
-                const SizedBox(height: 24),
-                _buildDataSection(context),
-              ]
-            : <Widget>[
-                Semantics(
-                  label: 'Local first application summary',
-                  child: Text(
-                    'Prepare reusable trip kits and independent trip checklists.',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                child: Text(
+                  _errorMessage!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
                   ),
                 ),
-                if (_errorMessage != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  Semantics(
-                    label: 'Workflow error',
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          _errorMessage!,
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                _buildKitComposer(context),
-                if (_kit != null && trip == null) ...<Widget>[
-                  const SizedBox(height: 20),
-                  _buildTripStarter(),
-                ],
-                if (trip != null) ...<Widget>[
-                  const SizedBox(height: 24),
-                  _buildTripChecklist(context, trip),
-                ],
-                const SizedBox(height: 24),
-                _buildHistorySection(context),
-              ],
+              ),
+            ),
+          Expanded(
+            child: switch (_selectedTab) {
+              0 => _buildHomePage(),
+              1 => _buildKitLibrary(),
+              2 =>
+                _selectedTripId == null
+                    ? _buildTripsPage()
+                    : _buildTripManagerPage(),
+              _ => _buildAdvancedPage(),
+            },
+          ),
+        ],
       ),
+      bottomNavigationBar: NavigationBar(
+        key: const ValueKey('main-navigation'),
+        selectedIndex: _selectedTab,
+        onDestinationSelected: (index) {
+          setState(() {
+            _selectedTab = index;
+            if (index == 2) {
+              _selectedTripId = null;
+            }
+          });
+        },
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            key: ValueKey('nav-home'),
+            icon: Icon(Icons.home_outlined),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            key: ValueKey('nav-kits'),
+            icon: Icon(Icons.backpack_outlined),
+            label: 'Kits',
+          ),
+          NavigationDestination(
+            key: ValueKey('nav-trips'),
+            icon: Icon(Icons.luggage_outlined),
+            label: 'Trips',
+          ),
+          NavigationDestination(
+            key: ValueKey('nav-advanced'),
+            icon: Icon(Icons.tune),
+            label: 'Advanced',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHomePage() {
+    final acquisitionItems = <({KitTemplate kit, KitItemTemplate item})>[
+      for (final kit in _allKits.where((kit) => !kit.isArchived))
+        for (final item in kit.items.where((item) => item.needsAcquire))
+          (kit: kit, item: item),
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: <Widget>[
+        Semantics(
+          label: 'Local first application summary',
+          child: Text(
+            'Prepare reusable trip kits and independent trip checklists.',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'No cloud account is required. All MVP data stays on-device unless '
+          'the user explicitly exports it.',
+        ),
+        const SizedBox(height: 24),
+        Text(
+          'Acquisition to-do list',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        if (acquisitionItems.isEmpty)
+          const Text(
+            'Nothing to acquire. Mark kit items when they need buying.',
+          ),
+        for (final entry in acquisitionItems)
+          CheckboxListTile(
+            key: ValueKey<String>(
+              'acquisition-${entry.kit.id.value}-${entry.item.id.value}',
+            ),
+            contentPadding: EdgeInsets.zero,
+            value: false,
+            title: Text(entry.item.name),
+            subtitle: Text(entry.kit.name),
+            onChanged: _isBusy
+                ? null
+                : (acquired) => _setKitAcquired(
+                    entry.kit,
+                    entry.item,
+                    !(acquired ?? false),
+                  ),
+          ),
+        if (_trip != null) ...<Widget>[
+          const SizedBox(height: 24),
+          Card(
+            child: ListTile(
+              title: Text('Continue ${_trip!.tripName}'),
+              subtitle: Text('Kit(s): ${_trip!.kitName}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openTrip(_trip!),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildKitLibrary() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'Your reusable kits',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            FilledButton.icon(
+              key: const ValueKey('new-kit-button'),
+              onPressed: _isBusy ? null : () => _openKitEditor(null),
+              icon: const Icon(Icons.add),
+              label: const Text('New kit'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_allKits.isEmpty) const Text('No kits yet. Create your first kit.'),
+        for (final kit in _allKits) _buildKitCard(kit),
+      ],
+    );
+  }
+
+  Widget _buildKitCard(KitTemplate kit) {
+    return Card(
+      key: ValueKey<String>('kit-card-${kit.id.value}'),
+      child: ListTile(
+        title: Text(kit.name),
+        subtitle: Text(
+          '${kit.items.length} item(s)${kit.isArchived ? ' · Archived' : ''}',
+        ),
+        trailing: PopupMenuButton<String>(
+          tooltip: 'Kit actions',
+          onSelected: (action) {
+            if (action == 'edit') {
+              _openKitEditor(kit);
+            } else {
+              _setKitArchived(kit, !kit.isArchived);
+            }
+          },
+          itemBuilder: (_) => <PopupMenuEntry<String>>[
+            const PopupMenuItem<String>(value: 'edit', child: Text('Edit')),
+            PopupMenuItem<String>(
+              value: 'archive',
+              child: Text(kit.isArchived ? 'Restore' : 'Archive'),
+            ),
+          ],
+        ),
+        onTap: () => _openKitEditor(kit),
+      ),
+    );
+  }
+
+  Widget _buildTripsPage() {
+    final activeKits = _allKits.where((kit) => !kit.isArchived).toList();
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: <Widget>[
+        Text('Start a trip', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('trip-name-field'),
+          controller: _tripNameController,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            labelText: 'Trip name',
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text('Choose one or more kits for this trip.'),
+        for (final kit in activeKits)
+          CheckboxListTile(
+            key: ValueKey<String>('select-trip-kit-${kit.id.value}'),
+            contentPadding: EdgeInsets.zero,
+            value: _selectedTripKitIds.contains(kit.id),
+            title: Text(kit.name),
+            subtitle: Text('${kit.items.length} item(s)'),
+            onChanged: (selected) {
+              setState(() {
+                if (selected == true) {
+                  _selectedTripKitIds.add(kit.id);
+                } else {
+                  _selectedTripKitIds.remove(kit.id);
+                }
+              });
+            },
+          ),
+        if (activeKits.isEmpty)
+          const Text('Create an active kit before starting a trip.'),
+        const SizedBox(height: 8),
+        FilledButton(
+          key: const ValueKey('start-trip-button'),
+          onPressed:
+              !_isBusy &&
+                  _tripNameController.text.trim().isNotEmpty &&
+                  _selectedTripKitIds.isNotEmpty
+              ? _createTripFromSelection
+              : null,
+          child: const Text('Start trip'),
+        ),
+        const SizedBox(height: 24),
+        _buildHistorySection(context),
+      ],
+    );
+  }
+
+  void _openTrip(TripChecklistSnapshot trip) {
+    setState(() {
+      _trip = trip;
+      _selectedTripId = trip.id;
+      _selectedTab = 2;
+      _tripEditNameController.text = trip.tripName;
+      _additionalKitIds.clear();
+    });
+  }
+
+  Widget _buildTripManagerPage() {
+    var trip = _trip;
+    for (final savedTrip in _allTrips) {
+      if (savedTrip.id == _selectedTripId) {
+        trip = savedTrip;
+        break;
+      }
+    }
+    if (trip == null) {
+      return const Center(child: Text('Trip not found.'));
+    }
+    final currentTrip = trip;
+    final availableKits = _allKits
+        .where(
+          (kit) =>
+              !kit.isArchived &&
+              !currentTrip.sourceKits.any((source) => source.id == kit.id),
+        )
+        .toList(growable: false);
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: <Widget>[
+        TextButton.icon(
+          key: const ValueKey('back-to-trips-button'),
+          onPressed: () => setState(() => _selectedTripId = null),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('All trips'),
+        ),
+        TextField(
+          key: const ValueKey('trip-edit-name-field'),
+          controller: _tripEditNameController,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            labelText: 'Trip name',
+          ),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          key: const ValueKey('save-trip-name-button'),
+          onPressed: _isBusy ? null : _saveTripName,
+          child: const Text('Save trip name'),
+        ),
+        const SizedBox(height: 16),
+        Text('Kits on this trip: ${trip.kitName}'),
+        if (availableKits.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8),
+          const Text('Add another kit'),
+          for (final kit in availableKits)
+            CheckboxListTile(
+              key: ValueKey<String>('add-trip-kit-${kit.id.value}'),
+              contentPadding: EdgeInsets.zero,
+              value: _additionalKitIds.contains(kit.id),
+              title: Text(kit.name),
+              onChanged: (selected) {
+                setState(() {
+                  if (selected == true) {
+                    _additionalKitIds.add(kit.id);
+                  } else {
+                    _additionalKitIds.remove(kit.id);
+                  }
+                });
+              },
+            ),
+          FilledButton.tonal(
+            key: const ValueKey('add-kits-to-trip-button'),
+            onPressed: _isBusy || _additionalKitIds.isEmpty
+                ? null
+                : _addKitsToTrip,
+            child: const Text('Add selected kits'),
+          ),
+        ],
+        const SizedBox(height: 24),
+        _buildTripChecklist(context, trip),
+      ],
+    );
+  }
+
+  Widget _buildAdvancedPage() {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: <Widget>[
+        Text(
+          'Advanced tools',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 24),
+        Text(
+          'Local-only mode: '
+          '${widget.configuration.dataMode == DataMode.localOnly ? 'enabled' : 'disabled'}',
+        ),
+        Text(
+          'Network requests allowed: '
+          '${widget.configuration.allowNetworkRequests}',
+        ),
+        Text('Account required: ${widget.configuration.requiresAccount}'),
+        const SizedBox(height: 24),
+        _buildDataSection(context),
+      ],
     );
   }
 
@@ -914,14 +1238,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   button: true,
                   child: FilledButton.tonal(
                     key: ValueKey<String>('open-trip-${trip.id.value}'),
-                    onPressed: _isBusy
-                        ? null
-                        : () {
-                            setState(() {
-                              _trip = trip;
-                              _tripNameController.text = trip.tripName;
-                            });
-                          },
+                    onPressed: _isBusy ? null : () => _openTrip(trip),
                     child: const Text('Open'),
                   ),
                 ),
@@ -1010,126 +1327,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildKitComposer(BuildContext context) {
-    final canCreateKit =
-        !_isBusy &&
-        _kitNameController.text.trim().isNotEmpty &&
-        _draftItems.isNotEmpty;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          '1) Create a reusable kit',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('kit-name-field'),
-          controller: _kitNameController,
-          textInputAction: TextInputAction.next,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            labelText: 'Kit name',
-            hintText: 'Weekend carry-on',
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: TextField(
-                key: const ValueKey('item-name-field'),
-                controller: _itemNameController,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _addDraftItem(),
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  labelText: 'Item name',
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Semantics(
-              label: 'Add item to current kit',
-              button: true,
-              child: FilledButton(
-                key: const ValueKey('add-item-button'),
-                onPressed: _isBusy ? null : _addDraftItem,
-                child: const Text('Add item'),
-              ),
-            ),
-          ],
-        ),
-        if (_draftItems.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (var index = 0; index < _draftItems.length; index += 1)
-                InputChip(
-                  label: Text(_draftItems[index]),
-                  onDeleted: _isBusy ? null : () => _removeDraftItemAt(index),
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 12),
-        Semantics(
-          label: 'Create kit from draft items',
-          button: true,
-          child: FilledButton(
-            key: const ValueKey('create-kit-button'),
-            onPressed: canCreateKit ? _createKit : null,
-            child: Text(_isBusy ? 'Saving…' : 'Create kit'),
-          ),
-        ),
-        if (_kit != null) ...<Widget>[
-          const SizedBox(height: 8),
-          Text(
-            'Kit ready: ${_kit!.name}',
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildTripStarter() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        const Text('2) Start a trip checklist'),
-        const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('trip-name-field'),
-          controller: _tripNameController,
-          textInputAction: TextInputAction.done,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            labelText: 'Trip name',
-            hintText: 'Seattle weekend',
-          ),
-        ),
-        const SizedBox(height: 12),
-        Semantics(
-          label: 'Start trip checklist from current kit',
-          button: true,
-          child: FilledButton(
-            key: const ValueKey('start-trip-button'),
-            onPressed: !_isBusy && _tripNameController.text.trim().isNotEmpty
-                ? _startTrip
-                : null,
-            child: const Text('Start trip'),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildTripChecklist(BuildContext context, TripChecklistSnapshot trip) {
     final total = trip.items.length;
     final packedCount = trip.items
@@ -1174,6 +1371,21 @@ class _HomeScreenState extends State<HomeScreen> {
               label:
                   'Status for ${item.itemName}: ${_statusLabel(item.status)}',
               child: Text('Status: ${_statusLabel(item.status)}'),
+            ),
+            CheckboxListTile(
+              key: ValueKey<String>('trip-acquire-${item.itemId.value}'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Needs to be acquired'),
+              value: item.needsAcquire,
+              onChanged: _isBusy
+                  ? null
+                  : (value) => _updateItem(
+                      item.itemId,
+                      (current) => current.copyWith(
+                        needsAcquire: value ?? false,
+                        omissionNote: current.omissionNote,
+                      ),
+                    ),
             ),
             if (item.omissionNote != null) ...<Widget>[
               const SizedBox(height: 4),
