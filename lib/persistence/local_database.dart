@@ -122,12 +122,14 @@ class LocalDatabase extends _$LocalDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
       await m.createAll();
+      await _createAcquisitionFlagTables();
+      await _createTripSourceKitsTable();
     },
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
@@ -136,6 +138,14 @@ class LocalDatabase extends _$LocalDatabase {
       if (from < 3) {
         await m.createTable(trips);
         await m.createTable(tripChecklistItems);
+      }
+      if (from < 4) {
+        await _createAcquisitionFlagTables();
+        await _createTripSourceKitsTable();
+        await customStatement('''
+          INSERT INTO trip_source_kits (trip_id, kit_id, kit_name, sort_order)
+          SELECT id, source_kit_id, source_kit_name, 0 FROM trips;
+        ''');
       }
     },
     beforeOpen: (OpeningDetails details) async {
@@ -147,4 +157,36 @@ class LocalDatabase extends _$LocalDatabase {
       }
     },
   );
+
+  Future<void> _createAcquisitionFlagTables() async {
+    await customStatement('''
+      CREATE TABLE kit_item_acquisition_flags (
+        kit_id TEXT NOT NULL REFERENCES kits(id) ON DELETE CASCADE,
+        item_id TEXT NOT NULL REFERENCES kit_items(id) ON DELETE CASCADE,
+        PRIMARY KEY (kit_id, item_id)
+      );
+    ''');
+    await customStatement('''
+      CREATE TABLE trip_item_acquisition_flags (
+        trip_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        PRIMARY KEY (trip_id, item_id),
+        FOREIGN KEY (trip_id, item_id)
+          REFERENCES trip_checklist_items(trip_id, item_id) ON DELETE CASCADE
+      );
+    ''');
+  }
+
+  Future<void> _createTripSourceKitsTable() async {
+    await customStatement('''
+      CREATE TABLE trip_source_kits (
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        kit_id TEXT NOT NULL,
+        kit_name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL,
+        PRIMARY KEY (trip_id, kit_id),
+        UNIQUE (trip_id, sort_order)
+      );
+    ''');
+  }
 }
